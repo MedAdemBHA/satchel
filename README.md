@@ -1,9 +1,11 @@
-# Clip
+# Satchel
 
-A keyboard-first clipboard history for Wayland, made for the COSMIC desktop.
-Press Super+V, type a few letters, press Enter.
+**Everything you copied, one keystroke away.**
 
-![Clip showing a code snippet with syntax colors](docs/code.png)
+A keyboard-first clipboard history for Linux. Press Super+V, type a few letters,
+press Enter. Made on COSMIC, works on Wayland and X11.
+
+![Satchel showing a code snippet with syntax colors](docs/code.png)
 
 ## What it does
 
@@ -36,55 +38,63 @@ Press Super+V, type a few letters, press Enter.
 
 ## Install
 
-You need Python 3, GTK 4 for Python and `wl-clipboard`. `pygments` adds code colors.
+Satchel needs Python 3 and GTK 4 for Python. On Wayland it also needs `wl-clipboard`.
+`pygments` adds code colors.
 
 ```sh
-# Pop!_OS, Ubuntu, Debian
+# Debian, Ubuntu, Pop!_OS, Mint
 sudo apt install python3-gi gir1.2-gtk-4.0 wl-clipboard python3-pygments
 # Fedora
 sudo dnf install python3-gobject gtk4 wl-clipboard python3-pygments
-# Arch
+# Arch, Manjaro
 sudo pacman -S python-gobject gtk4 wl-clipboard python-pygments
 
-git clone https://github.com/MedAdemBHA/clip.git
-cd clip && ./install.sh
+git clone https://github.com/MedAdemBHA/satchel.git
+cd satchel && ./install.sh
 ```
 
-On COSMIC the installer binds Super+V, makes the popup float and starts Clip at login.
-On other Wayland desktops, bind a shortcut to `~/.local/bin/clip` yourself.
+The installer starts Satchel at login and sets Super+V on COSMIC and GNOME. On KDE,
+Hyprland, Sway and i3 it prints the lines to add. `./install.sh --uninstall` removes it.
 
-### COSMIC note
+## Where it runs
 
-COSMIC only lets apps watch the clipboard when the data control protocol is on.
-If nothing gets recorded, turn it on and log out and back in:
+| Desktop | Records copies |
+| --- | --- |
+| COSMIC, KDE Plasma, Hyprland, Sway, river, labwc, Wayfire | Yes |
+| Any X11 desktop: Xfce, Cinnamon, MATE, i3, GNOME on X11 | Yes |
+| GNOME on Wayland | Each time you open Satchel, since GNOME blocks clipboard watching |
+
+On COSMIC, if nothing gets recorded, turn on clipboard access and log out and back in:
 
 ```sh
 mkdir -p ~/.config/environment.d
 echo COSMIC_DATA_CONTROL_ENABLED=1 > ~/.config/environment.d/clipboard.conf
 ```
 
-If you already use the [cosmic-ext clipboard applet](https://github.com/cosmic-utils/clipboard-manager),
-Clip also reads the history the applet saved, so older copies show up too.
+If you use the [cosmic-ext clipboard applet](https://github.com/cosmic-utils/clipboard-manager),
+Satchel also shows the history the applet saved.
 
 ## Settings
 
-Set these in the environment of `clip --hidden`, for example in the autostart file.
+Set these in the environment of `satchel --hidden`, for example in
+`~/.config/autostart/satchel.desktop`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `CLIP_KEEP` | `2000` | Unpinned entries to keep |
-| `CLIP_RECORD` | `1` | `0` stops Clip from recording |
-| `CLIP_APPLET` | `1` | `0` ignores the COSMIC applet's history |
-| `CLIP_HOME` | `~/.local/share/clip` | Where history and pins are stored |
+| `SATCHEL_KEEP` | `2000` | Unpinned entries to keep |
+| `SATCHEL_RECORD` | `1` | `0` stops Satchel from recording |
+| `SATCHEL_APPLET` | `1` | `0` ignores the COSMIC applet's history |
+| `SATCHEL_HOME` | `~/.local/share/satchel` | Where history and pins are stored |
 
 ## How it works
 
-Clip is one Python file. It runs in the background so the popup opens without delay.
-Two `wl-paste --watch` processes hand each new copy to Clip, which saves it in
-`~/.local/share/clip/state.sqlite`. Copying an entry uses `wl-copy`.
+Satchel is one Python file that stays running, so the popup opens without delay.
+On Wayland, `wl-paste --watch` hands each new copy to Satchel; on X11, GTK reports
+clipboard changes. Everything is saved in `~/.local/share/satchel/state.sqlite`.
 
-`python3 tools/demo.py /tmp/clip-demo` fills a throwaway history with made-up
-entries, which is how the screenshots were taken.
+`python3 tools/demo.py /tmp/satchel-demo` fills a throwaway history with made-up
+entries, which is how the screenshots were taken. More details, the comparison
+with other clipboard managers and the roadmap are in [ABOUT.md](ABOUT.md).
 
 ## License
 

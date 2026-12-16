@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Fill a throwaway Clip history with made-up entries, for screenshots.
+"""Fill a throwaway Satchel history with made-up entries, for screenshots.
 
-    python3 tools/demo.py /tmp/clip-demo
-    CLIP_HOME=/tmp/clip-demo CLIP_APPLET=0 CLIP_RECORD=0 python3 clip.py --show
+    python3 tools/demo.py /tmp/satchel-demo
+    SATCHEL_HOME=/tmp/satchel-demo SATCHEL_APPLET=0 SATCHEL_RECORD=0 python3 satchel.py --show
 """
 import os, sys, time, sqlite3, hashlib, subprocess, importlib.util
 
-home = sys.argv[1] if len(sys.argv) > 1 else "/tmp/clip-demo"
+home = sys.argv[1] if len(sys.argv) > 1 else "/tmp/satchel-demo"
 os.makedirs(home, exist_ok=True)
-os.environ["CLIP_HOME"] = home
-spec = importlib.util.spec_from_file_location("clip", os.path.join(os.path.dirname(__file__), "..", "clip.py"))
+os.environ["SATCHEL_HOME"] = home
+spec = importlib.util.spec_from_file_location("satchel", os.path.join(os.path.dirname(__file__), "..", "satchel.py"))
 clip = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(clip)
 

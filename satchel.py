@@ -1,34 +1,35 @@
 #!/usr/bin/env python3
-"""Clip: a keyboard-first clipboard history popup for Wayland, made for COSMIC.
+"""Satchel: a keyboard-first clipboard history popup for Linux.
 
-Clip watches the clipboard with wl-paste and keeps its own history. On COSMIC it
-also reads the history saved by the cosmic-ext clipboard applet, if installed.
+Satchel watches the clipboard (wl-paste on Wayland, GTK on X11) and keeps its own
+history. On COSMIC it also reads the history saved by the cosmic-ext clipboard
+applet, if installed.
 
-  clip              toggle the popup (bind this to Super+V)
-  clip --hidden     start in the background (use at login)
-  clip --filter=X   open on one filter: all, pinned, text, link, code, image
-  clip --quit       stop Clip
+  satchel           toggle the popup (bind this to Super+V)
+  satchel --hidden  start in the background (use at login)
+  satchel --filter=X  open on one filter: all, pinned, text, link, code, image
+  satchel --quit     stop Satchel
 
-Environment: CLIP_HOME (data folder), CLIP_KEEP (history size, default 2000),
-CLIP_RECORD=0 (do not record), CLIP_APPLET=0 (ignore the COSMIC applet).
+Environment: SATCHEL_HOME (data folder), SATCHEL_KEEP (history size, default 2000),
+SATCHEL_RECORD=0 (do not record), SATCHEL_APPLET=0 (ignore the COSMIC applet).
 """
 import gi, os, re, sys, time, sqlite3, hashlib, subprocess, glob, threading
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gtk, Gdk, Gio, GLib, Pango, GdkPixbuf
+from gi.repository import Gtk, Gdk, Gio, GLib, GObject, Pango, GdkPixbuf
 
-APP_ID = "io.github.MedAdemBHA.Clip" + (".Demo" if os.environ.get("CLIP_HOME") else "")
+APP_ID = "io.github.MedAdemBHA.Satchel" + (".Demo" if os.environ.get("SATCHEL_HOME") else "")
 APPLET_GLOB = os.path.expanduser(
     "~/.var/app/io.github.cosmic_utils.cosmic-ext-applet-clipboard-manager/cache/"
     "*/*clipboard-manager-db-*.sqlite")
-STATE_DIR = os.environ.get("CLIP_HOME") or os.path.expanduser("~/.local/share/clip")
+STATE_DIR = os.environ.get("SATCHEL_HOME") or os.path.expanduser("~/.local/share/satchel")
 STATE_DB = os.path.join(STATE_DIR, "state.sqlite")
-THUMB_DIR = os.path.join(os.environ.get("CLIP_HOME") or os.path.expanduser("~/.cache/clip"), "thumbs")
+THUMB_DIR = os.path.join(os.environ.get("SATCHEL_HOME") or os.path.expanduser("~/.cache/satchel"), "thumbs")
 THUMB = 40  # px, drawn at 20px for hi-dpi
-INBOX = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "clip-inbox" + os.environ.get("CLIP_HOME", "").replace("/", "-"))
-KEEP = int(os.environ.get("CLIP_KEEP", "2000"))  # unpinned entries kept in Clip's own history
+INBOX = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "satchel-inbox" + os.environ.get("SATCHEL_HOME", "").replace("/", "-"))
+KEEP = int(os.environ.get("SATCHEL_KEEP", "2000"))  # unpinned entries kept in Satchel's own history
 TEXT_MIMES = ("text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT")
 MAX_PREVIEW = 30000
 
@@ -94,7 +95,7 @@ class Store:
         self.stamp = None
 
     def applet_db(self):
-        if os.environ.get("CLIP_APPLET", "1") == "0":
+        if os.environ.get("SATCHEL_APPLET", "1") == "0":
             return None
         dbs = sorted(glob.glob(APPLET_GLOB), key=os.path.getmtime)
         return dbs[-1] if dbs else None
@@ -109,7 +110,7 @@ class Store:
         return False
 
     def add(self, text=None, png=None):
-        """Record one copy in Clip's own history (called by the built-in recorder)."""
+        """Record one copy in Satchel's own history (called by the built-in recorder)."""
         now = int(time.time() * 1000)
         if png:
             key, kind, text = "img:" + hashlib.sha1(png).hexdigest(), "image", ""
@@ -174,7 +175,7 @@ class Store:
                         continue
                     cands.append(it)
             except sqlite3.Error as err:
-                print("clip: cannot read applet history:", err, file=sys.stderr)
+                print("satchel: cannot read applet history:", err, file=sys.stderr)
         for key, kind, text, created in self.state.execute(
                 "SELECT key, kind, text, created FROM history"):
             it = Item(key, kind, text or "", created)
@@ -238,7 +239,7 @@ SYNTAX = [("Comment", "#6c6f75"), ("Keyword", "#e2b36e"), ("Name.Builtin", "#86b
           ("Literal.Number", "#e89a78"), ("Operator", "#b8b3a8"), ("Name.Decorator", "#c6a5e8")]
 
 CSS = b"""
-window.clip, window.clip.csd { background: transparent; box-shadow: none; }
+window.satchel, window.satchel.csd { background: transparent; box-shadow: none; }
 .shell {
   background: #151517; border-radius: 12px;
   border: 1px solid rgba(255,255,255,0.08);
@@ -327,12 +328,12 @@ def keycap(text):
     return Gtk.Label(label=text, css_classes=["cap"], valign=Gtk.Align.CENTER)
 
 
-class ClipWindow(Gtk.ApplicationWindow):
+class SatchelWindow(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Clip")
+        super().__init__(application=app, title="Satchel")
         self.app, self.store = app, app.store
         self.items, self.rows, self.visible, self.filter, self.thumbs = [], [], [], "all", {}
-        self.add_css_class("clip")
+        self.add_css_class("satchel")
         # an empty client-side titlebar tells COSMIC not to draw its own title bar
         self.set_titlebar(Gtk.Box(visible=False))
         self.set_default_size(960, 600)
@@ -660,12 +661,9 @@ class ClipWindow(Gtk.ApplicationWindow):
         if not it:
             return
         if it.kind == "image":
-            data, args = self.store.png(it), ["wl-copy", "--type", "image/png"]
+            self.app.set_clipboard(self.store.png(it), "image/png")
         else:
-            data, args = it.text.encode(), ["wl-copy"]
-        p = subprocess.Popen(args, stdin=subprocess.PIPE, start_new_session=True)
-        p.stdin.write(data)
-        p.stdin.close()
+            self.app.set_clipboard(it.text.encode(), "text")
         self.close_popup()
 
     def copy_selected(self):
@@ -742,6 +740,7 @@ class ClipWindow(Gtk.ApplicationWindow):
 
     # ---------- show / hide ----------
     def open_popup(self, token=None):
+        self.app.capture_now()
         self.reload()
         self.search.set_text("")
         self.set_filter("all")
@@ -784,7 +783,7 @@ def highlight(buf, text):
     return True
 
 
-class ClipApp(Gtk.Application):
+class SatchelApp(Gtk.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.win = None
@@ -800,7 +799,84 @@ class ClipApp(Gtk.Application):
         self.hold()  # stay resident so Super+V opens instantly
         self.watchers = []
 
+    # ---------- clipboard backends ----------
+    # wayland: wl-paste --watch (needs the data-control protocol: COSMIC, KDE Plasma,
+    #          Hyprland, Sway, river, labwc, ...); copies go out through wl-copy
+    # x11:     GTK watches the clipboard itself and serves copies
+    # focus:   the desktop blocks watching (GNOME on Wayland): Satchel saves what is on
+    #          the clipboard each time the popup opens, so nothing you paste is lost
+    def backend_name(self):
+        display = type(Gdk.Display.get_default()).__name__
+        if "X11" in display:
+            return "x11"
+        return "wayland" if GLib.find_program_in_path("wl-paste") else "focus"
+
     def start_recorder(self):
+        self.recording = True
+        self.backend = self.backend_name()
+        if self.backend == "x11":
+            self.clipboard = Gdk.Display.get_default().get_clipboard()
+            self.clipboard.connect("changed", lambda *_: self.capture_now(force=True))
+            return
+        if self.backend == "wayland":
+            self.start_wl_watch()
+            GLib.timeout_add(1500, self.check_wl_watch)
+
+    def check_wl_watch(self):
+        if self.watchers and all(p.poll() is not None for p in self.watchers):
+            self.backend = "focus"
+            print("satchel: this desktop does not let apps watch the clipboard; "
+                  "Satchel will save what you copy each time you open it", file=sys.stderr)
+        return False
+
+    def capture_now(self, force=False):
+        """Save what is on the clipboard now (x11 on change, focus mode on open)."""
+        if not getattr(self, "recording", False) or (self.backend == "wayland" and not force):
+            return
+        cb = Gdk.Display.get_default().get_clipboard()
+        formats = cb.get_formats()
+        if formats.contain_mime_type("x-kde-passwordManagerHint") or cb.is_local():
+            return
+        if formats.contain_mime_type("image/png") or formats.contain_gtype(Gdk.Texture):
+            cb.read_texture_async(None, self._got_texture)
+        elif formats.contain_gtype(GObject.TYPE_STRING) or formats.contain_mime_type("text/plain"):
+            cb.read_text_async(None, self._got_text)
+
+    def _got_text(self, cb, res):
+        try:
+            text = cb.read_text_finish(res)
+        except GLib.Error:
+            return
+        if text and self.store.add(text=text) and self.win and self.win.get_visible():
+            self.win.reload()
+
+    def _got_texture(self, cb, res):
+        try:
+            tex = cb.read_texture_finish(res)
+        except GLib.Error:
+            return
+        if tex and self.store.add(png=tex.save_to_png_bytes().get_data()) and self.win \
+                and self.win.get_visible():
+            self.win.reload()
+
+    def set_clipboard(self, data, kind):
+        if self.backend_name() == "wayland" and GLib.find_program_in_path("wl-copy"):
+            args = ["wl-copy", "--type", "image/png"] if kind == "image/png" else ["wl-copy"]
+            p = subprocess.Popen(args, stdin=subprocess.PIPE, start_new_session=True)
+            p.stdin.write(data)
+            p.stdin.close()
+            return
+        # Satchel stays running, so GTK can keep serving the clipboard itself
+        b = GLib.Bytes.new(data)
+        if kind == "image/png":
+            provider = Gdk.ContentProvider.new_for_bytes("image/png", b)
+        else:
+            provider = Gdk.ContentProvider.new_union([
+                Gdk.ContentProvider.new_for_bytes("text/plain;charset=utf-8", b),
+                Gdk.ContentProvider.new_for_bytes("text/plain", b)])
+        Gdk.Display.get_default().get_clipboard().set_content(provider)
+
+    def start_wl_watch(self):
         """Watch the clipboard with wl-paste; each copy lands as a file in INBOX."""
         os.makedirs(INBOX, exist_ok=True)
         for f in os.listdir(INBOX):
@@ -817,7 +893,7 @@ class ClipApp(Gtk.Application):
                     ["wl-paste", "--type", typ, "--watch", "sh", "-c", cmd],
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
             except FileNotFoundError:
-                print("clip: wl-paste not found, install wl-clipboard to record copies", file=sys.stderr)
+                print("satchel: wl-paste not found, install wl-clipboard to record copies", file=sys.stderr)
                 return
 
     def on_inbox(self, _m, f, _o, event):
@@ -853,9 +929,9 @@ class ClipApp(Gtk.Application):
             self.quit()
             return 0
         if self.win is None:
-            if "--no-record" not in args and os.environ.get("CLIP_RECORD", "1") != "0":
+            if "--no-record" not in args and os.environ.get("SATCHEL_RECORD", "1") != "0":
                 self.start_recorder()
-            self.win = ClipWindow(self)
+            self.win = SatchelWindow(self)
             self.win.reload()
         if "--hidden" in args:
             return 0
@@ -865,11 +941,11 @@ class ClipApp(Gtk.Application):
             self.win.close_popup()
         else:
             self.win.open_popup(token)
-            for a in args:  # e.g. `clip --filter=code` opens on one filter
+            for a in args:  # e.g. `satchel --filter=code` opens on one filter
                 if a.startswith("--filter="):
                     self.win.set_filter(a.split("=", 1)[1])
         return 0
 
 
 if __name__ == "__main__":
-    sys.exit(ClipApp().run(sys.argv))
+    sys.exit(SatchelApp().run(sys.argv))
