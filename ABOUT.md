@@ -2,8 +2,8 @@
 
 **Everything you copied, one keystroke away.**
 
-Satchel is a keyboard-first clipboard history for Linux. Press Super+V, type a few
-letters, press Enter. It keeps text, links, code, colors and images, and shows each
+Satchel is a keyboard-first clipboard history for Windows, macOS and Linux. Press
+the shortcut, type a few letters, press Enter. It keeps text, links, code, colors and images, and shows each
 one in a large preview before you paste it.
 
 | | |
@@ -13,9 +13,9 @@ one in a large preview before you paste it.
 | App ID | `io.github.MedAdemBHA.Satchel` |
 | Repository | `github.com/MedAdemBHA/satchel` |
 | License | MIT |
-| Language | Python 3, GTK 4 |
-| Size | one file, about 950 lines, no build step |
-| Status | 0.1, daily use on Pop!_OS 24.04 with COSMIC |
+| Built with | Tauri 2: Rust, plain HTML, CSS and JavaScript |
+| Size | about 10 MB installed |
+| Status | 0.2, daily use on Pop!_OS 24.04 with COSMIC |
 
 ## The name
 
@@ -49,50 +49,56 @@ clipboard at all.
 - **Quick copy.** Alt+1 to Alt+9 copies the numbered item without moving
 - **Private.** History stays in one SQLite file on your machine. Anything a
   password manager marks as secret is skipped
-- **Instant.** Satchel stays running in the background, so the popup opens in about
-  0.2 seconds; image thumbnails are cached
+- **Instant.** Satchel stays running in the background, so the popup opens
+  without delay; image thumbnails are cached
+- **Yours to shape.** Three themes (Ember, Paper, Tide), eight accent colors, how
+  many copies to keep and for how long (forever down to one day), images on or off
 
 ## Keys
 
 | Key | Action |
 | --- | --- |
 | Type | Search |
-| `↑` `↓`, `Ctrl+J` `Ctrl+K` | Move |
+| `↑` `↓` | Move |
 | `Enter` | Copy and close |
 | `Alt+1` to `Alt+9` | Copy the numbered item |
 | `Tab`, `Shift+Tab` | Next or previous filter |
 | `Ctrl+P` | Pin or unpin |
 | `Ctrl+O` | Open a link in the browser |
-| `Ctrl+Backspace` | Remove from history |
+| `Ctrl+Backspace` | Delete the item |
+| `Ctrl+,` | Settings |
 | `Esc` | Clear the search, then close |
+
+On macOS, `⌘` replaces `Ctrl` and `⌥` replaces `Alt`.
 
 ## Where it runs
 
-| Desktop | Records copies | Shortcut set by installer |
+| System | Records copies | Shortcut |
 | --- | --- | --- |
-| COSMIC | Yes | Yes, Super+V, floating window |
-| KDE Plasma (Wayland or X11) | Yes | No, the installer prints the steps |
-| Hyprland, Sway, river, labwc, Wayfire | Yes | No, the installer prints the config lines |
-| Any X11 desktop: Xfce, Cinnamon, MATE, i3 | Yes | i3 lines printed, others by hand |
-| GNOME on X11 | Yes | Yes, Super+V |
-| GNOME on Wayland | When you open Satchel | Yes, Super+V |
+| Windows 10 and 11 | Yes | Win+Shift+V |
+| macOS 11 and newer | Yes | ⌘⇧V |
+| Linux X11 (Xfce, Cinnamon, MATE, i3, GNOME on X11) | Yes | Super+V |
+| Linux Wayland: COSMIC, KDE Plasma, Hyprland, Sway | Yes | Set in desktop settings |
+| GNOME on Wayland | Each time you open Satchel | Set in desktop settings |
 
-GNOME on Wayland does not let apps watch the clipboard. There, Satchel saves what is
-on the clipboard each time you open it.
+Wayland does not let apps grab global keys, so on Wayland you bind the `satchel`
+command to a key yourself. Running `satchel` again toggles the open window.
 
-Tested so far: COSMIC on Wayland and X11 through XWayland. Others are expected to
-work from how they handle the clipboard, and need testing.
+Tested so far: Linux (COSMIC on Wayland, and X11 through XWayland). Windows and macOS
+builds are compiled and checked by GitHub Actions on every push and still need
+testing on real machines.
 
 ## How it works
 
-- **Recording.** On Wayland two `wl-paste --watch` processes hand each new copy to
-  Satchel, one for text and one for images. On X11, GTK reports clipboard changes
-  directly. Both end in `~/.local/share/satchel/state.sqlite`
-- **Copying.** On Wayland through `wl-copy`; on X11 Satchel serves the clipboard
-  itself, which works because it stays running
-- **COSMIC bonus.** If the cosmic-ext clipboard applet is installed, Satchel also
-  reads the history it saved, so older copies show up too
-- **History size.** 2000 entries by default (`SATCHEL_KEEP`), pins excluded
+- **Recording.** On Windows, macOS and X11, clipboard-rs reports every change. On
+  Wayland, `wl-paste --watch` does. Everything ends in one SQLite file in the app
+  data folder
+- **Copying.** Through the system clipboard, or `wl-copy` on Wayland
+- **Linux bonus.** History from the first Python version of Satchel is imported on
+  the first start, and on COSMIC the cosmic-ext clipboard applet's history is shown
+  too
+- **Packaging.** GitHub Actions builds `.exe`, `.dmg`, `.deb`, `.rpm` and AppImage
+  files when a version tag is pushed
 
 ## How it compares
 
@@ -102,7 +108,8 @@ work from how they handle the clipboard, and need testing.
 | Search as you type | Yes | Yes | Basic | Yes |
 | Large preview | Yes | Small | No | No |
 | Code colors | Yes | No | No | No |
-| Works across desktops | Yes | Yes | COSMIC only | GNOME only |
+| Windows, macOS, Linux | Yes | Yes | COSMIC only | GNOME only |
+| Themes | 3, plus accents | Many, complex | No | No |
 | Setup | One script | Many settings | Applet | Extension |
 
 What CopyQ does that Satchel does not: scripting, tabs, sync and editing entries.
@@ -110,27 +117,29 @@ Satchel stays small on purpose.
 
 ## Look
 
-- Dark, quiet surfaces (`#151517`) with hairline borders, so the preview carries
-  the color
-- One amber accent (`#F0B44C`) for the selection and pins
-- Fira Sans for the interface, Fira Mono for code, times and key labels
+- Three themes. Ember: dark graphite with amber. Paper: warm light paper with burnt
+  orange. Tide: deep blue with teal
+- Quiet surfaces with hairline borders, so the preview carries the color
+- Fira Sans for the interface, Fira Mono for code, times and key labels, bundled so
+  it looks the same on every system
 - Key labels drawn as small keycaps, the one detail that repeats everywhere
+- Icon: a satchel in amber on a dark tile
 
 ## Roadmap
 
-1. **Paste for you.** Enter types the item into the window you came from, so
-   Ctrl+V is no longer needed (via the virtual keyboard protocol or ydotool)
+1. **Paste for you.** Enter types the item into the window you came from
 2. **Snippets.** Saved text you call up with a short keyword, like `;addr`
-3. **Light theme** that follows the system setting
-4. **Packages.** Flatpak on Flathub, then AUR and a `.deb`
-5. **Native COSMIC version** in Rust with libcosmic, if people ask for it
+3. **Signed builds** for macOS and Windows, so no security warning on first start
+4. **More package stores:** Flathub, AUR, winget, Homebrew
+5. **Custom shortcut** chosen in settings
 
 ## Install
 
+Installers for each system are on the
+[releases page](https://github.com/MedAdemBHA/satchel/releases/latest). To build it
+yourself:
+
 ```sh
 git clone https://github.com/MedAdemBHA/satchel.git
-cd satchel && ./install.sh
+cd satchel && npm install && npm run build
 ```
-
-`./install.sh --uninstall` removes it again. Your history stays in
-`~/.local/share/satchel` until you delete that folder.

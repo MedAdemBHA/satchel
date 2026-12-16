@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Satchel</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search" placeholder="Search" autocomplete="off" spellcheck="false" autofocus>
+      <span id="count" class="count"></span>
+    </header>
+    <nav id="chips" class="chips"></nav>
+    <div class="body">
+      <ul id="list" class="list" role="listbox"></ul>
+      <section class="pane">
+        <div class="phead"><span id="picon" class="kind"></span><span id="ptitle" class="ptitle"></span>
+          <button class="act" id="a-pin"></button><button class="act" id="a-del">Delete</button></div>
+        <div id="pbody" class="pbody"></div>
+        <div id="pmeta" class="pmeta"></div>
+      </section>
+    </div>
+    <footer id="foot" class="foot"></footer>
+    <section id="settings" class="settings" aria-label="Settings">
+      <div class="s-head"><h1>Settings</h1><span class="cap">Esc</span><span class="l">Back</span></div>
+      <div class="s-body">
+        <div class="s-label">Theme</div><div class="s-ctl" id="s-theme"></div>
+        <div class="s-label">Accent</div><div class="s-ctl" id="s-accent"></div>
+        <div class="s-label">Keep</div><div class="s-ctl"><div class="seg" id="s-keep"></div></div>
+        <div class="s-label">For</div><div class="s-ctl"><div class="seg" id="s-days"></div></div>
+        <div class="s-hint">Pins are always kept</div>
+        <div class="s-label">Save images</div><div class="s-ctl"><button class="toggle" id="s-images" aria-label="Save images"></button></div>
+        <div class="s-label">Start at login</div><div class="s-ctl"><button class="toggle" id="s-login" aria-label="Start at login"></button></div>
+        <div class="s-label">History</div><div class="s-ctl"><button class="danger" id="s-clear">Clear history</button></div>
+        <div class="s-hint">Removes everything except pins</div>
+        <div class="s-label">Reset</div><div class="s-ctl"><button class="danger" id="s-reset">Reset everything</button></div>
+        <div class="s-hint">Removes all history and pins and restores the default settings</div>
+        <div class="s-hint" id="s-shortcut"></div>
+      </div>
+    </section>
+  </main>
+  <script src="vendor/highlight.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

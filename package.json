@@ -1,0 +1,14 @@
+{
+  "name": "satchel",
+  "private": true,
+  "version": "0.2.0",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "vendor": "cp node_modules/@highlightjs/cdn-assets/highlight.min.js ui/vendor/"
+  },
+  "devDependencies": {
+    "@highlightjs/cdn-assets": "^11.11.1",
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}
