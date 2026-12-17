@@ -25,7 +25,7 @@ cask "satchel" do
   ]
 
   caveats <<~EOS
-    Satchel is not notarized yet. If macOS says it cannot be opened,
-    right-click Satchel in Applications and choose Open, once.
+    Satchel is not notarized yet. If macOS won't open it the first time, go to
+    System Settings > Privacy & Security and click Open Anyway next to Satchel.
   EOS
 end

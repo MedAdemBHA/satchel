@@ -57,3 +57,12 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+
+      # an unsigned bundle shows as "damaged" on Apple Silicon: stop the release if signing failed
+      - name: Check the macOS signature
+        if: matrix.platform == 'macos-latest'
+        run: |
+          app=$(find src-tauri/target -maxdepth 5 -path '*/bundle/macos/Satchel.app' | head -1)
+          echo "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E 'Signature|Identifier'

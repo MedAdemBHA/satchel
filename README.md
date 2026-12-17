@@ -127,8 +127,9 @@ Or download the file for your system from the
 | Fedora, openSUSE | `Satchel-x.y.z-1.x86_64.rpm` |
 | Any Linux | `Satchel_x.y.z_amd64.AppImage` |
 
-The builds are not signed yet. On macOS, right-click Satchel and choose Open the
-first time. On Windows, choose More info, then Run anyway.
+The builds are not notarized yet. On macOS, if Satchel won't open the first time, go to
+System Settings > Privacy & Security and click **Open Anyway** next to Satchel. On Windows,
+choose More info, then Run anyway.
 
 ### Linux notes
 
