@@ -5,7 +5,7 @@ mod store;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use store::{Entry, Settings, Store};
@@ -18,6 +18,21 @@ pub struct AppState {
     pub focus_mode: AtomicBool,
     shown_at: Mutex<Instant>,
     thumbs: Mutex<HashMap<String, String>>,
+    /// set while a new window loads; the page calls `ready` and then it is shown
+    show_when_ready: AtomicBool,
+    /// bumped on every show and hide, so an old unload timer knows it is stale
+    visits: AtomicU64,
+}
+
+/// How long the window may stay hidden before its web view is closed to free memory,
+/// from the settings (SATCHEL_IDLE_SECS overrides it for tests). None means never.
+/// The next open builds the window again, which takes up to a second.
+fn idle_unload(app: &AppHandle) -> Option<Duration> {
+    if let Some(secs) = std::env::var("SATCHEL_IDLE_SECS").ok().and_then(|s| s.parse().ok()) {
+        return Some(Duration::from_secs(secs));
+    }
+    let minutes = app.state::<AppState>().store.lock().unwrap().settings.unload_minutes;
+    (minutes > 0).then(|| Duration::from_secs(minutes as u64 * 60))
 }
 
 /// The default shortcut on each platform. On Linux Wayland apps cannot grab keys:
@@ -156,23 +171,89 @@ fn hide(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();
     }
+    schedule_unload(app);
     // give focus back to the app the user came from
     #[cfg(target_os = "macos")]
     let _ = app.hide();
 }
 
 pub fn toggle(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("main") else { return };
+    let state = app.state::<AppState>();
+    state.visits.fetch_add(1, Ordering::SeqCst);
+    let Some(w) = app.get_webview_window("main") else {
+        // no window yet, or it was unloaded: build it and show it once the page is ready
+        clip::capture_on_open(app);
+        state.show_when_ready.store(true, Ordering::SeqCst);
+        if let Err(e) = create_window(app) {
+            eprintln!("satchel: could not open the window: {e}");
+        }
+        return;
+    };
     if w.is_visible().unwrap_or(false) {
         hide(app);
         return;
     }
     clip::capture_on_open(app);
+    show(app, &w);
+    let _ = app.emit("opened", ());
+}
+
+fn show(app: &AppHandle, w: &tauri::WebviewWindow) {
     *app.state::<AppState>().shown_at.lock().unwrap() = Instant::now();
     let _ = w.center();
     let _ = w.show();
     let _ = w.set_focus();
-    let _ = app.emit("opened", ());
+}
+
+fn create_window(app: &AppHandle) -> tauri::Result<()> {
+    let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned()
+        .ok_or_else(|| tauri::Error::WindowNotFound)?;
+    let w = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    #[cfg(target_os = "linux")]
+    let _ = w.with_webview(|wv| {
+        // one small page with no navigation: WebKit's smallest cache is enough
+        use webkit2gtk::{CacheModel, WebContextExt, WebViewExt};
+        if let Some(ctx) = wv.inner().context() {
+            ctx.set_cache_model(CacheModel::DocumentViewer);
+        }
+    });
+    #[cfg(not(target_os = "linux"))]
+    let _ = w;
+    Ok(())
+}
+
+/// Close the web view after it has been hidden for a while; only the small Rust
+/// part keeps running and recording the clipboard.
+fn schedule_unload(app: &AppHandle) {
+    let visit = app.state::<AppState>().visits.fetch_add(1, Ordering::SeqCst) + 1;
+    let Some(after) = idle_unload(app) else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(after);
+        let state = app.state::<AppState>();
+        if state.visits.load(Ordering::SeqCst) != visit {
+            return; // opened again since
+        }
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(w) = handle.get_webview_window("main") {
+                if !w.is_visible().unwrap_or(true) {
+                    let _ = w.destroy();
+                    handle.state::<AppState>().thumbs.lock().unwrap().clear();
+                }
+            }
+        });
+    });
+}
+
+/// The page calls this once it has loaded, so a new window never shows up empty
+#[tauri::command]
+fn ready(app: AppHandle) {
+    if app.state::<AppState>().show_when_ready.swap(false, Ordering::SeqCst) {
+        if let Some(w) = app.get_webview_window("main") {
+            show(&app, &w);
+        }
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -222,6 +303,8 @@ pub fn run() {
                 focus_mode: AtomicBool::new(false),
                 shown_at: Mutex::new(Instant::now()),
                 thumbs: Mutex::new(HashMap::new()),
+                show_when_ready: AtomicBool::new(false),
+                visits: AtomicU64::new(0),
             });
 
             {
@@ -281,8 +364,14 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list, image, thumbnail, copy, pin, remove, open_link, close, platform,
-            get_settings, set_settings, clear_history, reset_all
+            get_settings, set_settings, clear_history, reset_all, ready
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Satchel");
+        .build(tauri::generate_context!())
+        .expect("error while starting Satchel")
+        .run(|_app, event| {
+            // closing the idle window must not quit; only Quit (an explicit exit code) does
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {
+                api.prevent_exit();
+            }
+        });
 }

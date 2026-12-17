@@ -247,6 +247,7 @@ const THEMES = [
 ];
 const ACCENTS = ["", "#f0b44c", "#e07a5f", "#e5689a", "#c8a6f0", "#8fb8f0", "#5ec4b6", "#9fd08c"];
 const KEEPS = [[500, "500"], [2000, "2,000"], [10000, "10,000"]];
+const UNLOADS = [[5, "After 5 minutes"], [60, "After 1 hour"], [0, "Never"]];
 const DAYS = [[0, "Forever"], [90, "90 days"], [30, "30 days"], [7, "7 days"], [1, "1 day"]];
 
 function applyTheme() {
@@ -264,6 +265,7 @@ function drawSettings() {
     `<button class="dot${c ? "" : " auto"}${settings.accent === c ? " on" : ""}" data-v="${c}" title="${c || "Theme color"}" style="${c ? `background:${c}` : ""}"></button>`).join("");
   $("s-keep").innerHTML = KEEPS.map(([v, l]) => `<button class="${settings.keep === v ? "on" : ""}" data-v="${v}">${l}</button>`).join("");
   $("s-days").innerHTML = DAYS.map(([v, l]) => `<button class="${settings.keepDays === v ? "on" : ""}" data-v="${v}">${l}</button>`).join("");
+  $("s-unload").innerHTML = UNLOADS.map(([v, l]) => `<button class="${settings.unloadMinutes === v ? "on" : ""}" data-v="${v}">${l}</button>`).join("");
   $("s-images").classList.toggle("on", settings.saveImages);
   $("s-login").classList.toggle("on", settings.startAtLogin);
   $("s-paste").classList.toggle("on", settings.pasteOnEnter);
@@ -297,6 +299,7 @@ $("s-theme").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) s
 $("s-accent").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) saveSettings({ accent: b.dataset.v }); };
 $("s-keep").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) saveSettings({ keep: Number(b.dataset.v) }); };
 $("s-days").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) saveSettings({ keepDays: Number(b.dataset.v) }); };
+$("s-unload").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) saveSettings({ unloadMinutes: Number(b.dataset.v) }); };
 $("s-images").onclick = () => saveSettings({ saveImages: !settings.saveImages });
 $("s-login").onclick = () => saveSettings({ startAtLogin: !settings.startAtLogin });
 $("s-paste").onclick = () => saveSettings({ pasteOnEnter: !settings.pasteOnEnter });
@@ -331,4 +334,5 @@ invoke("platform").then((p) => {
 listen("opened", () => { openSettings(false); search.value = ""; filter = "all"; setFilter("all"); search.focus(); reload(); });
 listen("history-changed", () => reload(current() && current().key));
 document.querySelectorAll(".chip")[0].classList.add("on");
-reload();
+// the window is built on demand: draw the list first, then let the backend show it
+Promise.resolve(reload()).finally(() => { search.focus(); invoke("ready"); });

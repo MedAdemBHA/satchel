@@ -42,6 +42,7 @@ pub struct Settings {
     pub save_images: bool,
     pub start_at_login: bool,
     pub paste_on_enter: bool, // paste into the previous app after copying
+    pub unload_minutes: i64,  // close the hidden window after this long to free memory, 0 = never
 }
 
 impl Default for Settings {
@@ -54,6 +55,7 @@ impl Default for Settings {
             save_images: true,
             start_at_login: true,
             paste_on_enter: true,
+            unload_minutes: 5,
         }
     }
 }

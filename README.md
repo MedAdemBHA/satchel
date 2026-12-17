@@ -183,6 +183,18 @@ the popup opens without delay.
 - Linux Wayland: `wl-paste --watch`, and `wl-copy` to copy back
 - History, pins and settings: one SQLite file in the app data folder
 
+Memory on Linux, measured on Pop!_OS with about 650 items in history:
+
+| State | Memory (PSS) |
+| --- | --- |
+| Running, window not opened yet | about 50 MB |
+| Window loaded (open, or closed less than 5 minutes ago) | about 195 MB |
+| Closed for more than 5 minutes | about 110 MB |
+
+Most of it is WebKitGTK, which draws the window. Satchel closes the hidden window
+after 5 minutes to give that memory back; Settings > Free memory changes the delay
+or turns it off. Windows (WebView2) and macOS (WebKit) are not measured yet.
+
 The first version was a single Python and GTK file for Linux; it is kept in
 [`legacy/`](legacy). More details, a comparison with other clipboard managers and
 the roadmap are in [ABOUT.md](ABOUT.md).
