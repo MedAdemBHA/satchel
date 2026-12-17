@@ -1,0 +1,23 @@
+# Maintainer: MedAdemBHA <https://github.com/MedAdemBHA>
+pkgname=satchel-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Keyboard-first clipboard history with previews, for X11 and Wayland"
+arch=('x86_64')
+url="https://github.com/MedAdemBHA/satchel"
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator' 'wl-clipboard')
+optdepends=('xdotool: paste on Enter under X11'
+            'wtype: paste on Enter under Wayland'
+            'ydotool: paste on Enter under Wayland when wtype does not work')
+provides=('satchel')
+conflicts=('satchel')
+source=("Satchel_${pkgver}_amd64.deb::https://github.com/MedAdemBHA/satchel/releases/download/v${pkgver}/Satchel_${pkgver}_amd64.deb"
+        "LICENSE::https://raw.githubusercontent.com/MedAdemBHA/satchel/v${pkgver}/LICENSE")
+sha256sums=('@DEB_SHA@'
+            '@LICENSE_SHA@')
+
+package() {
+  bsdtar -xf data.tar.gz -C "$pkgdir"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

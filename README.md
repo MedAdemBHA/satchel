@@ -1,11 +1,23 @@
-<img src="docs/logo.svg" width="96" alt="Satchel logo: a bag whose flap forms a V">
+<div align="center">
+
+<img src="docs/logo.svg" width="88" alt="Satchel logo: a bag whose flap forms a V">
 
 # Satchel
 
 **Everything you copied, one keystroke away.**
 
-A keyboard-first clipboard history for Windows, macOS and Linux. Press the shortcut,
-type a few letters, press Enter.
+A keyboard-first clipboard history for Windows, macOS and Linux, Wayland included.
+Press the shortcut, type a few letters, press Enter and it pastes.
+
+[![Latest release](https://img.shields.io/github/v/release/MedAdemBHA/satchel?style=flat-square&color=c98f2c&label=release)](https://github.com/MedAdemBHA/satchel/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-555?style=flat-square)](LICENSE) ![Windows, macOS, Linux](https://img.shields.io/badge/Windows%20·%20macOS%20·%20Linux-555?style=flat-square) ![About 4 MB](https://img.shields.io/badge/size-~4%20MB-555?style=flat-square)
+
+**[Download](https://github.com/MedAdemBHA/satchel/releases/latest)** · [Install](#install) · [Keys](#keys) · [How it compares](#how-it-compares)
+
+<img src="docs/demo.gif" width="100%" alt="Satchel opening over an editor: typing fetch finds a copied function, Enter pastes it, then the arrows and Tab browse colors and images">
+
+</div>
+
+No account, no cloud: your history stays on your computer in one SQLite file.
 
 ![Satchel in the Ember theme, showing a code snippet with syntax colors](docs/ember.png)
 
@@ -13,6 +25,7 @@ type a few letters, press Enter.
 
 - Keeps everything you copy: text, links, code, colors and images
 - Opens instantly as a small floating window, searchable as you type
+- Enter pastes straight into the app you were in. Shift+Enter only copies
 - Shows a large preview: code with syntax colors, images at full size, links as a
   card, colors as a swatch
 - Groups history by day, with filters for pinned items, text, links, code and images
@@ -45,7 +58,8 @@ Satchel also sits in the system tray or menu bar.
 | --- | --- |
 | Type | Search |
 | `↑` `↓` | Move |
-| `Enter` | Copy and close, then paste with `Ctrl+V` or `⌘V` |
+| `Enter` | Paste into the app you came from |
+| `Shift+Enter` | Copy only, without pasting |
 | `Alt+1` to `Alt+9` (`⌥1` on macOS) | Copy the numbered item |
 | `Tab`, `Shift+Tab` | Next or previous filter |
 | `Ctrl+P` (`⌘P`) | Pin or unpin |
@@ -68,9 +82,39 @@ Open them with `Ctrl+,` (`⌘,`) or the gear at the bottom right.
 - **Clear history** removes everything except pins. **Reset everything** also
   removes pins and restores the default settings
 
+## How it compares
+
+| | Satchel | CopyQ | EcoPaste | Maccy | Ditto | cliphist | Windows `Win+V` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Windows | Yes | Yes | No | No | Yes | No | Yes |
+| macOS | Yes | Yes | Yes | Yes | No | No | No |
+| Linux X11 | Yes | Yes | No | No | No | No | No |
+| Linux Wayland | Yes | Partly | No | No | No | Yes | No |
+| Open source | MIT | GPL-3.0 | Apache-2.0 | MIT | GPL-3.0 | GPL-3.0 | No |
+| Download | 3.1 MB | 18.3 MB | 5.9 MB | 5.0 MB | 5.5 MB | 3.1 MB | Built in |
+
+<img src="docs/compare.svg" width="100%" alt="Download size of the latest release: Satchel 3.1 MB, cliphist 3.1 MB, Maccy 5 MB, Ditto 5.5 MB, EcoPaste 5.9 MB, CopyQ 18.3 MB">
+
+Checked against each project's latest release in December 2026. EcoPaste 2.0 runs
+on macOS only for now; its Windows and Linux builds are planned. CopyQ does much
+more than Satchel (scripting, tabs, editing entries) and is the one to pick if you
+need those. Satchel stays small on purpose.
+
 ## Install
 
-Download the file for your system from the
+**macOS with Homebrew**
+
+```sh
+brew install --cask medadembha/tap/satchel
+```
+
+**Arch Linux and Manjaro (AUR)**
+
+```sh
+yay -S satchel-bin
+```
+
+Or download the file for your system from the
 [latest release](https://github.com/MedAdemBHA/satchel/releases/latest):
 
 | System | File |
@@ -87,7 +131,8 @@ first time. On Windows, choose More info, then Run anyway.
 
 ### Linux notes
 
-On Wayland, Satchel needs `wl-clipboard` (the `.deb` and `.rpm` install it). Apps
+On Wayland, Satchel needs `wl-clipboard` (the `.deb` and `.rpm` install it). To paste
+on Enter it uses `wtype` on Wayland or `xdotool` on X11; without them Enter only copies. Apps
 can't grab global keys on Wayland, so bind a key to the `satchel` command:
 
 - **COSMIC:** Settings > Keyboard > Custom shortcuts > `satchel` on Super+V. To make it

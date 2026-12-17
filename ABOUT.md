@@ -102,18 +102,7 @@ testing on real machines.
 
 ## How it compares
 
-| | Satchel | CopyQ | Clippy Land, clip-paste | GNOME Clipboard Indicator |
-| --- | --- | --- | --- | --- |
-| Form | Centered popup | Full window | COSMIC panel applet | GNOME panel menu |
-| Search as you type | Yes | Yes | Basic | Yes |
-| Large preview | Yes | Small | No | No |
-| Code colors | Yes | No | No | No |
-| Windows, macOS, Linux | Yes | Yes | COSMIC only | GNOME only |
-| Themes | 3, plus accents | Many, complex | No | No |
-| Setup | One script | Many settings | Applet | Extension |
-
-What CopyQ does that Satchel does not: scripting, tabs, sync and editing entries.
-Satchel stays small on purpose.
+The table and the size chart are in the [README](README.md#how-it-compares).
 
 ## Look
 
@@ -127,11 +116,11 @@ Satchel stays small on purpose.
 
 ## Roadmap
 
-1. **Paste for you.** Enter types the item into the window you came from
-2. **Snippets.** Saved text you call up with a short keyword, like `;addr`
-3. **Signed builds** for macOS and Windows, so no security warning on first start
-4. **More package stores:** Flathub, AUR, winget, Homebrew
-5. **Custom shortcut** chosen in settings
+1. **Snippets.** Saved text you call up with a short keyword, like `;addr`
+2. **Signed builds** for macOS and Windows, so no security warning on first start
+3. **More package stores:** Flathub and winget, after AUR and Homebrew
+4. **Custom shortcut** chosen in settings
+5. **Plain-text paste and quick transforms**, like pretty-printing JSON
 
 ## Install
 

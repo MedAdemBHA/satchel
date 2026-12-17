@@ -41,6 +41,7 @@ pub struct Settings {
     pub keep_days: i64,      // 0 = forever
     pub save_images: bool,
     pub start_at_login: bool,
+    pub paste_on_enter: bool, // paste into the previous app after copying
 }
 
 impl Default for Settings {
@@ -52,6 +53,7 @@ impl Default for Settings {
             keep_days: 0,
             save_images: true,
             start_at_login: true,
+            paste_on_enter: true,
         }
     }
 }

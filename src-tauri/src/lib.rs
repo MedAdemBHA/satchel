@@ -1,4 +1,5 @@
 mod clip;
+mod paste;
 mod store;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
@@ -73,19 +74,24 @@ async fn thumbnail(key: String, state: tauri::State<'_, AppState>) -> Result<Str
 }
 
 #[tauri::command]
-fn copy(key: String, app: AppHandle, state: tauri::State<AppState>) -> Result<(), String> {
-    let (kind, text, png) = {
+fn copy(key: String, paste: Option<bool>, app: AppHandle, state: tauri::State<AppState>) -> Result<(), String> {
+    let (kind, text, png, auto) = {
         let s = state.store.lock().unwrap();
+        let auto = paste.unwrap_or(false) && s.settings.paste_on_enter;
         let kind = s.kind(&key).ok_or("unknown entry")?;
         let png = if kind == "image" { s.png(&key) } else { Vec::new() };
-        (kind, s.text(&key).unwrap_or_default(), png)
+        (kind, s.text(&key).unwrap_or_default(), png, auto)
     };
     hide(&app);
     if kind == "image" {
-        clip::set_png(&png)
+        clip::set_png(&png)?;
     } else {
-        clip::set_text(&text)
+        clip::set_text(&text)?;
     }
+    if auto && paste::method().is_some() {
+        paste::paste_later();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -141,6 +147,8 @@ fn platform() -> serde_json::Value {
     serde_json::json!({
         "os": std::env::consts::OS,
         "shortcut": shortcut(),
+        "paste": paste::method(),
+        "wayland": cfg!(target_os = "linux") && clip::wayland(),
     })
 }
 

@@ -16,6 +16,9 @@ const ICONS = {
 };
 
 const mac = navigator.userAgent.includes("Mac");
+let settings = null;      // loaded from the backend at start
+let pasteHelper = null;   // what can paste on this system, null when nothing can
+let wayland = false;
 const MOD = mac ? "⌘" : "Ctrl+";
 const ALT = mac ? "⌥" : "Alt+";
 
@@ -178,7 +181,9 @@ async function reload(keepKey) {
 }
 
 const current = () => visible[sel];
-const copy = (i = sel) => visible[i] && invoke("copy", { key: visible[i].key });
+// paste: true pastes into the previous app when the setting is on and the system allows it
+const copy = (i = sel, paste = true) => visible[i] && invoke("copy", { key: visible[i].key, paste });
+const willPaste = () => settings && settings.pasteOnEnter && pasteHelper;
 
 async function pin() {
   const e = current(); if (!e) return;
@@ -207,7 +212,7 @@ document.addEventListener("keydown", (ev) => {
   else if (k === "ArrowUp" || (ev.ctrlKey && k === "k")) select(sel - 1, true);
   else if (k === "PageDown") select(sel + 8, true);
   else if (k === "PageUp") select(sel - 8, true);
-  else if (k === "Enter") copy();
+  else if (k === "Enter") copy(sel, !ev.shiftKey);
   else if (k === "Tab") {
     const keys = FILTERS.map((f) => f[0]);
     setFilter(keys[(keys.indexOf(filter) + (ev.shiftKey ? -1 : 1) + keys.length) % keys.length]);
@@ -225,12 +230,14 @@ search.addEventListener("input", () => render());
 // chips and footer
 $("chips").innerHTML = FILTERS.map(([f, l]) => `<button class="chip" data-f="${f}">${l}</button>`).join("");
 $("chips").onclick = (ev) => ev.target.dataset.f && setFilter(ev.target.dataset.f);
-const keys = [["↵", "Copy"], [`${MOD}P`, "Pin"], [`${MOD}O`, "Open link"], [`${MOD}⌫`, "Remove"], ["Tab", "Filter"], ["Esc", "Close"]];
-$("foot").innerHTML = keys.map(([k, l]) => `<span class="cap">${k}</span><span class="l">${l}</span>`).join("") +
+const keys = () => [["↵", willPaste() ? "Paste" : "Copy"], [`${MOD}P`, "Pin"], [`${MOD}O`, "Open link"], [`${MOD}⌫`, "Remove"], ["Tab", "Filter"], ["Esc", "Close"]];
+const drawKeys = () => { $("keys").innerHTML = keys().map(([k, l]) => `<span class="cap">${k}</span><span class="l">${l}</span>`).join(""); };
+$("foot").innerHTML = `<span id="keys" class="keys"></span>` +
   `<span id="toast"></span><button class="gear" id="gear" title="Settings (${MOD},)">` +
   svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>') +
   `</button>`;
 $("gear").onclick = () => openSettings(true);
+drawKeys();
 
 // ---------- settings ----------
 const THEMES = [
@@ -241,7 +248,6 @@ const THEMES = [
 const ACCENTS = ["", "#f0b44c", "#e07a5f", "#e5689a", "#c8a6f0", "#8fb8f0", "#5ec4b6", "#9fd08c"];
 const KEEPS = [[500, "500"], [2000, "2,000"], [10000, "10,000"]];
 const DAYS = [[0, "Forever"], [90, "90 days"], [30, "30 days"], [7, "7 days"], [1, "1 day"]];
-let settings = null;
 
 function applyTheme() {
   document.documentElement.dataset.theme = settings.theme;
@@ -260,6 +266,13 @@ function drawSettings() {
   $("s-days").innerHTML = DAYS.map(([v, l]) => `<button class="${settings.keepDays === v ? "on" : ""}" data-v="${v}">${l}</button>`).join("");
   $("s-images").classList.toggle("on", settings.saveImages);
   $("s-login").classList.toggle("on", settings.startAtLogin);
+  $("s-paste").classList.toggle("on", settings.pasteOnEnter);
+  $("s-paste-hint").textContent = !pasteHelper
+    ? (wayland ? "Install wtype or ydotool to paste on Wayland. Until then Enter only copies"
+               : "Install xdotool to paste automatically. Until then Enter only copies")
+    : mac ? "Shift+Enter only copies. macOS asks once for Accessibility access"
+    : "Shift+Enter only copies";
+  drawKeys();
 }
 
 async function saveSettings(patch) {
@@ -286,6 +299,7 @@ $("s-keep").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) sa
 $("s-days").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) saveSettings({ keepDays: Number(b.dataset.v) }); };
 $("s-images").onclick = () => saveSettings({ saveImages: !settings.saveImages });
 $("s-login").onclick = () => saveSettings({ startAtLogin: !settings.startAtLogin });
+$("s-paste").onclick = () => saveSettings({ pasteOnEnter: !settings.pasteOnEnter });
 $("s-clear").onclick = async () => {
   const b = $("s-clear");
   if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to clear everything but pins"; return; }
@@ -306,8 +320,9 @@ $("s-reset").onclick = async () => {
   reload();
 };
 
-invoke("get_settings").then((s) => { settings = s; applyTheme(); });
+invoke("get_settings").then((s) => { settings = s; applyTheme(); drawKeys(); });
 invoke("platform").then((p) => {
+  pasteHelper = p.paste; wayland = p.wayland; drawKeys();
   $("s-shortcut").textContent = p.shortcut
     ? `Open Satchel with ${p.shortcut.replace("Cmd", "⌘").replace("Super", p.os === "windows" ? "Win" : "Super")}`
     : "Open Satchel with the shortcut you set for the satchel command";
