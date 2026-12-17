@@ -120,9 +120,7 @@ The table and the size chart are in the [README](README.md#how-it-compares).
 2. **Signed builds** for macOS and Windows, so no security warning on first start
 3. **More package stores:** Flathub and winget, after AUR and Homebrew
 4. **Plain-text paste and quick transforms**, like pretty-printing JSON
-5. **Shortcut setting on Wayland.** Wayland doesn't let apps grab keys, and COSMIC's portal has no
-   global shortcuts yet. Satchel will write its own entry into the desktop's shortcuts instead: COSMIC's
-   custom shortcuts file and GNOME's custom keybindings, and the GlobalShortcuts portal on KDE
+5. **Shortcut setting on KDE Wayland** through the GlobalShortcuts portal (COSMIC and GNOME are done)
 
 ## Install
 

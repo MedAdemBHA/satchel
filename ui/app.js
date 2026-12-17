@@ -319,7 +319,7 @@ $("s-reset").onclick = async () => {
   if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to delete everything"; return; }
   await invoke("reset_all");
   settings = await invoke("get_settings");
-  plat.shortcut = plat.defaultShortcut;
+  plat = await invoke("platform");
   applyTheme(); drawSettings(); drawShortcut();
   b.classList.remove("armed"); b.textContent = "Everything was reset";
   reload();
@@ -334,15 +334,18 @@ let recording = false;
 function drawShortcut(msg, err) {
   const b = $("s-key"), hint = $("s-shortcut");
   hint.classList.toggle("err", !!err);
-  $("s-key-reset").style.display = plat.shortcut && plat.shortcut !== plat.defaultShortcut && !recording ? "" : "none";
-  if (!plat.shortcut) {
+  $("s-key-reset").style.display = (plat.shortcut || plat.via) && plat.shortcut !== plat.defaultShortcut && !recording ? "" : "none";
+  if (!plat.shortcut && !plat.via) {
     b.classList.add("off"); b.innerHTML = "<span>Set in your desktop</span>";
     hint.textContent = "On Wayland, add a shortcut that runs the satchel command in your desktop's keyboard settings";
     return;
   }
   b.classList.remove("off"); b.classList.toggle("rec", recording);
-  b.innerHTML = recording ? "Press the new keys…" : prettyKeys(plat.shortcut).map((k) => `<span class="cap">${k}</span>`).join("");
-  hint.textContent = msg || (recording ? "Hold a modifier and press a key. Esc cancels" : "Click to change the keys that open Satchel");
+  b.innerHTML = recording ? "Press the new keys…"
+    : plat.shortcut ? prettyKeys(plat.shortcut).map((k) => `<span class="cap">${k}</span>`).join("") : "Not set";
+  const where = plat.via === "cosmic" ? " Saved in COSMIC's keyboard settings" : plat.via === "gnome" ? " Saved in GNOME's keyboard settings" : "";
+  hint.textContent = msg || (recording ? "Hold a modifier and press a key. Esc cancels"
+    : plat.shortcut ? "Click to change the keys that open Satchel." + where : "Click to choose the keys that open Satchel");
 }
 // KeyboardEvent → "Ctrl+Shift+V"; null while only modifiers are down
 function comboOf(ev) {
@@ -355,12 +358,16 @@ function comboOf(ev) {
 async function stopRecording(keys) {
   recording = false;
   if (!keys) { await invoke("pause_shortcut", { paused: false }); drawShortcut(); return; }
-  try { plat.shortcut = await invoke("set_shortcut", { keys }); drawShortcut(`Saved. Press ${prettyKeys(plat.shortcut).join("+")} to open Satchel`); }
+  try {
+    plat.shortcut = await invoke("set_shortcut", { keys });
+    const where = plat.via === "cosmic" ? " (saved in COSMIC's keyboard settings)" : plat.via === "gnome" ? " (saved in GNOME's keyboard settings)" : "";
+    drawShortcut(`Saved. Press ${prettyKeys(plat.shortcut).join("+")} to open Satchel${where}`);
+  }
   catch (e) { drawShortcut(String(e), true); }
   drawKeys();
 }
 $("s-key").onclick = () => {
-  if (!plat.shortcut || recording) return;
+  if ((!plat.shortcut && !plat.via) || recording) return;
   recording = true; invoke("pause_shortcut", { paused: true }); drawShortcut();
 };
 $("s-key-reset").onclick = () => stopRecording(plat.defaultShortcut);

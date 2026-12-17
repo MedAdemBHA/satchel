@@ -48,7 +48,7 @@ No account, no cloud: your history stays on your computer in one SQLite file.
 | Windows | `Win+Shift+V` |
 | macOS | `⌘⇧V` |
 | Linux on X11 | `Super+V` |
-| Linux on Wayland | bind `satchel` to a key in your desktop settings (see below) |
+| Linux on Wayland | COSMIC and GNOME: choose it in Satchel's Settings. Others: bind `satchel` in your desktop settings (see below) |
 
 To use other keys, open Settings (`Ctrl+,`, or `⌘,` on macOS), click **Shortcut** and press the new keys.
 Satchel also sits in the system tray or menu bar.
@@ -135,7 +135,9 @@ choose More info, then Run anyway.
 
 On Wayland, Satchel needs `wl-clipboard` (the `.deb` and `.rpm` install it). To paste
 on Enter it uses `wtype` on Wayland or `xdotool` on X11; without them Enter only copies. Apps
-can't grab global keys on Wayland, so bind a key to the `satchel` command:
+can't grab global keys on Wayland. On COSMIC and GNOME, choose the keys in Satchel's Settings and
+it saves them in the desktop's own keyboard settings for you. Elsewhere, bind a key to the
+`satchel` command:
 
 - **COSMIC:** Settings > Keyboard > Custom shortcuts > `satchel` on Super+V. To make it
   float on a tiling workspace, add `io.github.MedAdemBHA.Satchel` to the floating

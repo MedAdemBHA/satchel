@@ -1,4 +1,5 @@
 mod clip;
+mod desktop_keys;
 mod paste;
 mod store;
 
@@ -16,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 pub struct AppState {
     pub store: Mutex<Store>,
     pub focus_mode: AtomicBool,
+    pub recording_keys: AtomicBool, // the user is choosing a new shortcut in Settings
     shown_at: Mutex<Instant>,
     thumbs: Mutex<HashMap<String, String>>,
     /// set while a new window loads; the page calls `ready` and then it is shown
@@ -52,9 +54,22 @@ pub fn shortcut() -> Option<&'static str> {
 /// The keys that open Satchel now: the user's own choice, or the platform default.
 /// None on Wayland, where apps cannot grab keys.
 fn active_shortcut(app: &AppHandle) -> Option<String> {
+    if wayland_desktop().is_some() {
+        return wayland_desktop().and_then(desktop_keys::current);
+    }
     shortcut()?;
     let own = app.state::<AppState>().store.lock().unwrap().settings.shortcut.clone();
     Some(if own.is_empty() { shortcut().unwrap().to_string() } else { own })
+}
+
+/// The desktop whose own settings hold Satchel's shortcut (COSMIC, GNOME on Wayland)
+fn wayland_desktop() -> Option<desktop_keys::Desktop> {
+    if cfg!(target_os = "linux") && clip::wayland() { desktop_keys::desktop() } else { None }
+}
+
+/// The keys "Use default" restores
+fn default_shortcut() -> Option<&'static str> {
+    if wayland_desktop().is_some() { Some("Super+V") } else { shortcut() }
 }
 
 /// Swap the registered global shortcut for `keys`. Leaves nothing registered when `keys` is None.
@@ -81,8 +96,14 @@ struct OpenItem(MenuItem<tauri::Wry>);
 /// or an error after putting the previous shortcut back.
 #[tauri::command]
 fn set_shortcut(keys: String, app: AppHandle, state: tauri::State<AppState>) -> Result<String, String> {
+    state.recording_keys.store(false, Ordering::SeqCst);
     let keys = keys.trim().to_string();
-    let wanted = if keys.is_empty() { shortcut().unwrap_or_default().to_string() } else { keys.clone() };
+    let wanted = if keys.is_empty() { default_shortcut().unwrap_or_default().to_string() } else { keys.clone() };
+    if let Some(d) = wayland_desktop() {
+        let saved = desktop_keys::set(d, &wanted)?;
+        let _ = app.state::<OpenItem>().0.set_text(tray_label(Some(&saved)));
+        return Ok(saved);
+    }
     #[cfg(desktop)]
     if let Err(e) = register(&app, Some(&wanted)) {
         let _ = register(&app, active_shortcut(&app).as_deref());
@@ -101,6 +122,10 @@ fn set_shortcut(keys: String, app: AppHandle, state: tauri::State<AppState>) -> 
 /// Stop listening while the user records new keys, so pressing the old ones does not close the window.
 #[tauri::command]
 fn pause_shortcut(paused: bool, app: AppHandle) {
+    app.state::<AppState>().recording_keys.store(paused, Ordering::SeqCst);
+    if wayland_desktop().is_some() {
+        return;
+    }
     #[cfg(desktop)]
     let _ = register(&app, if paused { None } else { active_shortcut(&app) }.as_deref());
 }
@@ -209,10 +234,13 @@ fn reset_all(app: AppHandle, state: tauri::State<AppState>) {
     state.store.lock().unwrap().reset();
     state.thumbs.lock().unwrap().clear();
     let _ = app.autolaunch().enable();
-    let keys = shortcut();
-    #[cfg(desktop)]
-    let _ = register(&app, keys);
-    let _ = app.state::<OpenItem>().0.set_text(tray_label(keys));
+    // on COSMIC and GNOME the shortcut lives in the desktop's settings: leave it there
+    if wayland_desktop().is_none() {
+        let keys = shortcut();
+        #[cfg(desktop)]
+        let _ = register(&app, keys);
+        let _ = app.state::<OpenItem>().0.set_text(tray_label(keys));
+    }
 }
 
 #[tauri::command]
@@ -225,7 +253,8 @@ fn platform(app: AppHandle) -> serde_json::Value {
     serde_json::json!({
         "os": std::env::consts::OS,
         "shortcut": active_shortcut(&app),
-        "defaultShortcut": shortcut(),
+        "defaultShortcut": default_shortcut(),
+        "via": wayland_desktop().map(|d| d.name()),
         "paste": paste::method(),
         "wayland": cfg!(target_os = "linux") && clip::wayland(),
     })
@@ -327,7 +356,9 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if argv.iter().any(|a| a == "--quit") {
                 app.exit(0);
-            } else if !argv.iter().any(|a| a == "--hidden") {
+            } else if !argv.iter().any(|a| a == "--hidden")
+                && !app.state::<AppState>().recording_keys.load(Ordering::SeqCst)
+            {
                 toggle(app);
             }
         }))
@@ -365,6 +396,7 @@ pub fn run() {
             app.manage(AppState {
                 store: Mutex::new(store),
                 focus_mode: AtomicBool::new(false),
+                recording_keys: AtomicBool::new(false),
                 shown_at: Mutex::new(Instant::now()),
                 thumbs: Mutex::new(HashMap::new()),
                 show_when_ready: AtomicBool::new(false),
@@ -380,7 +412,9 @@ pub fn run() {
 
             let mut keys = active_shortcut(app.handle());
             #[cfg(desktop)]
-            if let Err(e) = register(app.handle(), keys.as_deref()) {
+            if wayland_desktop().is_some() {
+                // the desktop runs `satchel` on its own shortcut
+            } else if let Err(e) = register(app.handle(), keys.as_deref()) {
                 // a saved shortcut that no longer works falls back to the default
                 eprintln!("satchel: {e}");
                 keys = shortcut().map(String::from);

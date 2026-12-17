@@ -1,6 +1,6 @@
 [package]
 name = "satchel"
-version = "0.3.3"
+version = "0.3.4"
 description = "Everything you copied, one keystroke away"
 authors = ["MedAdemBHA"]
 license = "MIT"
