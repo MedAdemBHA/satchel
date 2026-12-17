@@ -270,7 +270,8 @@ function drawSettings() {
   $("s-login").classList.toggle("on", settings.startAtLogin);
   $("s-paste").classList.toggle("on", settings.pasteOnEnter);
   $("s-paste-hint").textContent = !pasteHelper
-    ? (wayland ? "Install wtype or ydotool to paste on Wayland. Until then Enter only copies"
+    ? (plat.xwayland ? "On Cinnamon Wayland, install and start ydotool to paste. Until then Enter only copies"
+       : wayland ? "Install wtype or ydotool to paste on Wayland. Until then Enter only copies"
                : "Install xdotool to paste automatically. Until then Enter only copies")
     : mac ? "Shift+Enter only copies. macOS asks once for Accessibility access"
     : "Shift+Enter only copies";
@@ -328,6 +329,7 @@ $("s-reset").onclick = async () => {
 invoke("get_settings").then((s) => { settings = s; applyTheme(); drawKeys(); });
 // shortcut: shown as keycaps, recorded by pressing the new keys
 let plat = {};
+const DESKTOPS = { cosmic: "COSMIC", gnome: "GNOME", cinnamon: "Cinnamon" };
 const prettyKeys = (k) => k.split("+").map((x) =>
   x === "Cmd" || x === "Super" && mac ? "⌘" : x === "Super" ? (plat.os === "windows" ? "Win" : "Super") : x === "Alt" && mac ? "⌥" : x);
 let recording = false;
@@ -343,7 +345,7 @@ function drawShortcut(msg, err) {
   b.classList.remove("off"); b.classList.toggle("rec", recording);
   b.innerHTML = recording ? "Press the new keys…"
     : plat.shortcut ? prettyKeys(plat.shortcut).map((k) => `<span class="cap">${k}</span>`).join("") : "Not set";
-  const where = plat.via === "cosmic" ? " Saved in COSMIC's keyboard settings" : plat.via === "gnome" ? " Saved in GNOME's keyboard settings" : "";
+  const where = plat.via ? ` Saved in ${DESKTOPS[plat.via]}'s keyboard settings` : "";
   hint.textContent = msg || (recording ? "Hold a modifier and press a key. Esc cancels"
     : plat.shortcut ? "Click to change the keys that open Satchel." + where : "Click to choose the keys that open Satchel");
 }
@@ -360,7 +362,7 @@ async function stopRecording(keys) {
   if (!keys) { await invoke("pause_shortcut", { paused: false }); drawShortcut(); return; }
   try {
     plat.shortcut = await invoke("set_shortcut", { keys });
-    const where = plat.via === "cosmic" ? " (saved in COSMIC's keyboard settings)" : plat.via === "gnome" ? " (saved in GNOME's keyboard settings)" : "";
+    const where = plat.via ? ` (saved in ${DESKTOPS[plat.via]}'s keyboard settings)` : "";
     drawShortcut(`Saved. Press ${prettyKeys(plat.shortcut).join("+")} to open Satchel${where}`);
   }
   catch (e) { drawShortcut(String(e), true); }

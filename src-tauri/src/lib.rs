@@ -64,7 +64,8 @@ fn active_shortcut(app: &AppHandle) -> Option<String> {
 
 /// The desktop whose own settings hold Satchel's shortcut (COSMIC, GNOME on Wayland)
 fn wayland_desktop() -> Option<desktop_keys::Desktop> {
-    if cfg!(target_os = "linux") && clip::wayland() { desktop_keys::desktop() } else { None }
+    let wayland = clip::wayland() || desktop_keys::xwayland();
+    if cfg!(target_os = "linux") && wayland { desktop_keys::desktop() } else { None }
 }
 
 /// The keys "Use default" restores
@@ -256,7 +257,8 @@ fn platform(app: AppHandle) -> serde_json::Value {
         "defaultShortcut": default_shortcut(),
         "via": wayland_desktop().map(|d| d.name()),
         "paste": paste::method(),
-        "wayland": cfg!(target_os = "linux") && clip::wayland(),
+        "wayland": cfg!(target_os = "linux") && (clip::wayland() || desktop_keys::xwayland()),
+        "xwayland": desktop_keys::xwayland(),
     })
 }
 
@@ -351,6 +353,7 @@ fn ready(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    desktop_keys::use_xwayland_on_cinnamon();
     let hidden_start = std::env::args().any(|a| a == "--hidden");
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {

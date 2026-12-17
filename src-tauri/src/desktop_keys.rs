@@ -5,11 +5,38 @@
 
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static XWAYLAND: AtomicBool = AtomicBool::new(false);
+
+/// Cinnamon's Wayland session has no data-control protocol, and wl-clipboard can crash it
+/// (linuxmint/wayland#71). There Satchel runs through Xwayland, like on Cinnamon X11:
+/// call this first thing, before any thread or window starts.
+pub fn use_xwayland_on_cinnamon() {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_uppercase();
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let x = std::env::var_os("DISPLAY").is_some();
+    if desktop.contains("CINNAMON") && wayland && x {
+        std::env::remove_var("WAYLAND_DISPLAY");
+        std::env::set_var("GDK_BACKEND", "x11");
+        XWAYLAND.store(true, Ordering::SeqCst);
+        eprintln!("satchel: Cinnamon on Wayland, running through Xwayland");
+    }
+}
+
+/// True when Satchel runs through Xwayland on a Wayland desktop (Cinnamon)
+pub fn xwayland() -> bool {
+    XWAYLAND.load(Ordering::SeqCst)
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Desktop {
     Cosmic,
     Gnome,
+    Cinnamon,
 }
 
 pub fn desktop() -> Option<Desktop> {
@@ -17,7 +44,9 @@ pub fn desktop() -> Option<Desktop> {
         return None;
     }
     let d = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_uppercase();
-    if d.contains("COSMIC") {
+    if d.contains("CINNAMON") {
+        cinnamon_ready().then_some(Desktop::Cinnamon)
+    } else if d.contains("COSMIC") {
         Some(Desktop::Cosmic)
     } else if d.contains("GNOME") && gnome_ready() {
         Some(Desktop::Gnome)
@@ -31,6 +60,7 @@ impl Desktop {
         match self {
             Desktop::Cosmic => "cosmic",
             Desktop::Gnome => "gnome",
+            Desktop::Cinnamon => "cinnamon",
         }
     }
 }
@@ -117,6 +147,7 @@ pub fn current(d: Desktop) -> Option<String> {
     match d {
         Desktop::Cosmic => cosmic_current(),
         Desktop::Gnome => gnome_current(),
+        Desktop::Cinnamon => cinnamon_current(),
     }
 }
 
@@ -129,6 +160,7 @@ pub fn set(d: Desktop, keys: &str) -> Result<String, String> {
     match d {
         Desktop::Cosmic => cosmic_set(&combo),
         Desktop::Gnome => gnome_set(&combo),
+        Desktop::Cinnamon => cinnamon_set(&combo),
     }?;
     Ok(join(&combo.mods, &combo.key))
 }
@@ -267,7 +299,11 @@ fn gnome_ours() -> Option<String> {
 
 fn gnome_current() -> Option<String> {
     let p = gnome_ours()?;
-    let b = unquote(gsettings(&["get", &format!("{ONE}:{p}"), "binding"])?);
+    from_accel(&unquote(gsettings(&["get", &format!("{ONE}:{p}"), "binding"])?))
+}
+
+/// "<Super><Shift>v" -> "Super+Shift+V"
+fn from_accel(b: &str) -> Option<String> {
     let mut mods = Vec::new();
     for (tag, m) in [("<Super>", "Super"), ("<Control>", "Ctrl"), ("<Primary>", "Ctrl"), ("<Alt>", "Alt"), ("<Shift>", "Shift")] {
         if b.contains(tag) && !mods.contains(&m) {
@@ -278,7 +314,8 @@ fn gnome_current() -> Option<String> {
     (!key.is_empty()).then(|| join(&mods, &from_xkb(key)))
 }
 
-fn gnome_set(combo: &Combo) -> Result<(), String> {
+/// Combo -> "<Super><Shift>v"
+fn to_accel(combo: &Combo) -> Result<String, String> {
     let sym = to_xkb(&combo.key)?;
     let tags: String = combo.mods.iter().map(|m| match *m {
         "Super" => "<Super>",
@@ -286,7 +323,11 @@ fn gnome_set(combo: &Combo) -> Result<(), String> {
         "Alt" => "<Alt>",
         _ => "<Shift>",
     }).collect();
-    let binding = format!("{tags}{sym}");
+    Ok(format!("{tags}{sym}"))
+}
+
+fn gnome_set(combo: &Combo) -> Result<(), String> {
+    let binding = to_accel(combo)?;
     let path = match gnome_ours() {
         Some(p) => p,
         None => {
@@ -300,6 +341,61 @@ fn gnome_set(combo: &Combo) -> Result<(), String> {
     let schema = format!("{ONE}:{path}");
     for (k, v) in [("name", "Satchel".to_string()), ("command", command()), ("binding", binding)] {
         gsettings(&["set", &schema, k, &v]).ok_or("GNOME refused the new shortcut")?;
+    }
+    Ok(())
+}
+
+// ---------- Cinnamon ----------
+// org.cinnamon.desktop.keybindings custom-list holds names like 'custom0'; each one is a
+// custom-keybinding at /org/cinnamon/desktop/keybindings/custom-keybindings/<name>/ whose
+// binding is a list of accelerators.
+
+const CIN: &str = "org.cinnamon.desktop.keybindings";
+const CIN_ONE: &str = "org.cinnamon.desktop.keybindings.custom-keybinding";
+const CIN_PATH: &str = "/org/cinnamon/desktop/keybindings/custom-keybindings";
+
+fn cinnamon_ready() -> bool {
+    gsettings(&["list-keys", CIN]).is_some_and(|k| k.lines().any(|l| l == "custom-list"))
+}
+
+fn cinnamon_names() -> Vec<String> {
+    let raw = gsettings(&["get", CIN, "custom-list"]).unwrap_or_default();
+    raw.split('\'').skip(1).step_by(2).map(String::from).collect()
+}
+
+fn cinnamon_schema(name: &str) -> String {
+    format!("{CIN_ONE}:{CIN_PATH}/{name}/")
+}
+
+fn cinnamon_ours() -> Option<String> {
+    cinnamon_names().into_iter().filter(|n| n != "__dummy__").find(|n| {
+        gsettings(&["get", &cinnamon_schema(n), "command"]).map(unquote).is_some_and(|c| runs_satchel(&c))
+    })
+}
+
+fn cinnamon_current() -> Option<String> {
+    let n = cinnamon_ours()?;
+    let raw = gsettings(&["get", &cinnamon_schema(&n), "binding"])?; // ['<Super>v']
+    let first = raw.split('\'').nth(1)?;
+    from_accel(first)
+}
+
+fn cinnamon_set(combo: &Combo) -> Result<(), String> {
+    let binding = to_accel(combo)?;
+    let name = match cinnamon_ours() {
+        Some(n) => n,
+        None => {
+            let mut names = cinnamon_names();
+            let n = (0..).map(|i| format!("custom{i}")).find(|n| !names.contains(n)).unwrap();
+            names.insert(0, n.clone());
+            let list = format!("[{}]", names.iter().map(|p| format!("'{p}'")).collect::<Vec<_>>().join(", "));
+            gsettings(&["set", CIN, "custom-list", &list]).ok_or("Cinnamon refused the new shortcut")?;
+            n
+        }
+    };
+    let schema = cinnamon_schema(&name);
+    for (k, v) in [("name", "Satchel".to_string()), ("command", command()), ("binding", format!("['{binding}']"))] {
+        gsettings(&["set", &schema, k, &v]).ok_or("Cinnamon refused the new shortcut")?;
     }
     Ok(())
 }
@@ -330,6 +426,13 @@ mod tests {
         let c = parse("Shift+Super+V").unwrap();
         assert_eq!(join(&c.mods, &c.key), "Super+Shift+V");
         assert!(parse("Ctrl+Shift").is_err());
+    }
+
+    #[test]
+    fn accelerators() {
+        assert_eq!(to_accel(&parse("Super+Shift+V").unwrap()).unwrap(), "<Super><Shift>v");
+        assert_eq!(from_accel("<Super><Shift>v").unwrap(), "Super+Shift+V");
+        assert_eq!(from_accel("<Primary>grave").unwrap(), "Ctrl+Backquote");
     }
 
     #[test]

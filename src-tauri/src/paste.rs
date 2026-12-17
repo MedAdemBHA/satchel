@@ -27,7 +27,14 @@ pub fn method() -> Option<&'static str> {
     return Some("macos");
     #[cfg(target_os = "linux")]
     {
-        let helpers: &[&str] = if crate::clip::wayland() { &["wtype", "ydotool"] } else { &["xdotool"] };
+        // through Xwayland, xdotool's keys only reach X11 apps: only ydotool reaches every app
+        let helpers: &[&str] = if crate::desktop_keys::xwayland() {
+            &["ydotool"]
+        } else if crate::clip::wayland() {
+            &["wtype", "ydotool"]
+        } else {
+            &["xdotool"]
+        };
         helpers.iter().copied().find(|h| which(h))
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]

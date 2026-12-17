@@ -135,8 +135,8 @@ choose More info, then Run anyway.
 
 On Wayland, Satchel needs `wl-clipboard` (the `.deb` and `.rpm` install it). To paste
 on Enter it uses `wtype` on Wayland or `xdotool` on X11; without them Enter only copies. Apps
-can't grab global keys on Wayland. On COSMIC and GNOME, choose the keys in Satchel's Settings and
-it saves them in the desktop's own keyboard settings for you. Elsewhere, bind a key to the
+can't grab global keys on Wayland. On COSMIC, GNOME and Cinnamon, choose the keys in Satchel's Settings
+and it saves them in the desktop's own keyboard settings for you. Elsewhere, bind a key to the
 `satchel` command:
 
 - **COSMIC:** Settings > Keyboard > Custom shortcuts > `satchel` on Super+V. To make it
@@ -152,6 +152,12 @@ it saves them in the desktop's own keyboard settings for you. Elsewhere, bind a 
 
 GNOME on Wayland doesn't let apps watch the clipboard. There Satchel saves what's on
 the clipboard each time you open it.
+
+**Linux Mint, Cinnamon on Wayland (experimental):** Cinnamon's Wayland session doesn't offer the
+clipboard protocol clipboard managers use, and `wl-clipboard` can crash it. There Satchel runs
+through Xwayland, the same way as on Cinnamon X11, and never calls `wl-clipboard`. Paste on Enter
+needs `ydotool` with its daemon running; without it Enter copies and you press Ctrl+V. The X11
+session is still the best-tested way to use Satchel on Mint.
 
 On COSMIC, if nothing gets recorded, turn on clipboard access and log out and in:
 
