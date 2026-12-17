@@ -68,11 +68,19 @@ pub fn start(app: AppHandle) {
 fn start_wayland(app: AppHandle) {
     std::thread::spawn(move || {
         let started = std::time::Instant::now();
-        let child = Command::new("wl-paste")
-            .args(["--watch", "echo", "changed"])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn();
+        let mut cmd = Command::new("wl-paste");
+        cmd.args(["--watch", "echo", "changed"]).stdout(Stdio::piped()).stderr(Stdio::null());
+        // end the watcher when Satchel ends. Left running, every old watcher kept asking the
+        // copying app for the data on each copy, which can freeze Chrome and Electron apps
+        #[cfg(target_os = "linux")]
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            cmd.pre_exec(|| {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                Ok(())
+            });
+        }
+        let child = cmd.spawn();
         let Ok(mut child) = child else { return };
         if let Some(out) = child.stdout.take() {
             for _ in BufReader::new(out).lines().map_while(Result::ok) {
@@ -88,9 +96,34 @@ fn start_wayland(app: AppHandle) {
     });
 }
 
+/// Run a clipboard helper and return what it printed. Gives up after two seconds: an app
+/// that never answers must not leave a read hanging, since the copying app waits on it too.
 fn run(cmd: &str, args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new(cmd).args(args).stderr(Stdio::null()).output().ok()?;
-    out.status.success().then_some(out.stdout)
+    use std::io::Read;
+    use std::time::{Duration, Instant};
+    let mut child = Command::new(cmd).args(args).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = out.read_to_end(&mut buf);
+        buf
+    });
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let buf = reader.join().ok()?;
+                return status.success().then_some(buf);
+            }
+            Ok(None) if start.elapsed() < Duration::from_secs(2) => std::thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                eprintln!("satchel: {cmd} took too long, skipped this copy");
+                return None;
+            }
+        }
+    }
 }
 
 pub fn capture_wayland(app: &AppHandle) {
@@ -170,5 +203,9 @@ fn pipe(cmd: &[&str], data: &[u8]) -> Result<(), String> {
         .spawn()
         .map_err(|e| e.to_string())?;
     child.stdin.take().ok_or("no stdin")?.write_all(data).map_err(|e| e.to_string())?;
+    // wl-copy forks to serve the data and exits: reap it so no zombies pile up
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
     Ok(())
 }
