@@ -49,6 +49,62 @@ pub fn shortcut() -> Option<&'static str> {
     }
 }
 
+/// The keys that open Satchel now: the user's own choice, or the platform default.
+/// None on Wayland, where apps cannot grab keys.
+fn active_shortcut(app: &AppHandle) -> Option<String> {
+    shortcut()?;
+    let own = app.state::<AppState>().store.lock().unwrap().settings.shortcut.clone();
+    Some(if own.is_empty() { shortcut().unwrap().to_string() } else { own })
+}
+
+/// Swap the registered global shortcut for `keys`. Leaves nothing registered when `keys` is None.
+#[cfg(desktop)]
+fn register(app: &AppHandle, keys: Option<&str>) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    let Some(keys) = keys else { return Ok(()) };
+    let parsed: Shortcut = keys.parse().map_err(|_| format!("{keys} is not a shortcut Satchel can use"))?;
+    gs.register(parsed).map_err(|_| format!("{keys} is taken by another app or the system"))
+}
+
+fn tray_label(keys: Option<&str>) -> String {
+    match keys {
+        Some(k) => format!("Open Satchel    {k}"),
+        None => "Open Satchel".into(),
+    }
+}
+
+struct OpenItem(MenuItem<tauri::Wry>);
+
+/// Use `keys` to open Satchel ("" = the default). Returns the keys now in use,
+/// or an error after putting the previous shortcut back.
+#[tauri::command]
+fn set_shortcut(keys: String, app: AppHandle, state: tauri::State<AppState>) -> Result<String, String> {
+    let keys = keys.trim().to_string();
+    let wanted = if keys.is_empty() { shortcut().unwrap_or_default().to_string() } else { keys.clone() };
+    #[cfg(desktop)]
+    if let Err(e) = register(&app, Some(&wanted)) {
+        let _ = register(&app, active_shortcut(&app).as_deref());
+        return Err(e);
+    }
+    {
+        let mut store = state.store.lock().unwrap();
+        let mut settings = store.settings.clone();
+        settings.shortcut = keys;
+        store.save_settings(settings);
+    }
+    let _ = app.state::<OpenItem>().0.set_text(tray_label(Some(&wanted)));
+    Ok(wanted)
+}
+
+/// Stop listening while the user records new keys, so pressing the old ones does not close the window.
+#[tauri::command]
+fn pause_shortcut(paused: bool, app: AppHandle) {
+    #[cfg(desktop)]
+    let _ = register(&app, if paused { None } else { active_shortcut(&app) }.as_deref());
+}
+
 #[tauri::command]
 fn list(state: tauri::State<AppState>) -> Vec<Entry> {
     state.store.lock().unwrap().load()
@@ -131,10 +187,13 @@ fn get_settings(state: tauri::State<AppState>) -> Settings {
 }
 
 #[tauri::command]
-fn set_settings(settings: Settings, app: AppHandle, state: tauri::State<AppState>) {
+fn set_settings(mut settings: Settings, app: AppHandle, state: tauri::State<AppState>) {
     use tauri_plugin_autostart::ManagerExt;
     let login = settings.start_at_login;
-    state.store.lock().unwrap().save_settings(settings);
+    let mut store = state.store.lock().unwrap();
+    settings.shortcut = store.settings.shortcut.clone(); // only set_shortcut changes it
+    store.save_settings(settings);
+    drop(store);
     let al = app.autolaunch();
     let _ = if login { al.enable() } else { al.disable() };
 }
@@ -150,6 +209,10 @@ fn reset_all(app: AppHandle, state: tauri::State<AppState>) {
     state.store.lock().unwrap().reset();
     state.thumbs.lock().unwrap().clear();
     let _ = app.autolaunch().enable();
+    let keys = shortcut();
+    #[cfg(desktop)]
+    let _ = register(&app, keys);
+    let _ = app.state::<OpenItem>().0.set_text(tray_label(keys));
 }
 
 #[tauri::command]
@@ -158,10 +221,11 @@ fn close(app: AppHandle) {
 }
 
 #[tauri::command]
-fn platform() -> serde_json::Value {
+fn platform(app: AppHandle) -> serde_json::Value {
     serde_json::json!({
         "os": std::env::consts::OS,
-        "shortcut": shortcut(),
+        "shortcut": active_shortcut(&app),
+        "defaultShortcut": shortcut(),
         "paste": paste::method(),
         "wayland": cfg!(target_os = "linux") && clip::wayland(),
     })
@@ -314,19 +378,19 @@ pub fn run() {
                 let _ = if login { al.enable() } else { al.disable() };
             }
 
+            let mut keys = active_shortcut(app.handle());
             #[cfg(desktop)]
-            if let Some(keys) = shortcut() {
-                use tauri_plugin_global_shortcut::GlobalShortcutExt;
-                if let Err(e) = app.global_shortcut().register(keys) {
-                    eprintln!("satchel: could not register {keys}: {e}");
+            if let Err(e) = register(app.handle(), keys.as_deref()) {
+                // a saved shortcut that no longer works falls back to the default
+                eprintln!("satchel: {e}");
+                keys = shortcut().map(String::from);
+                if let Err(e) = register(app.handle(), keys.as_deref()) {
+                    eprintln!("satchel: {e}");
                 }
             }
 
-            let open_label = match shortcut() {
-                Some(k) => format!("Open Satchel    {k}"),
-                None => "Open Satchel".into(),
-            };
-            let open = MenuItem::with_id(app, "open", open_label, true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", tray_label(keys.as_deref()), true, None::<&str>)?;
+            app.manage(OpenItem(open.clone()));
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;
             let mut tray = TrayIconBuilder::with_id("satchel")
@@ -364,7 +428,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list, image, thumbnail, copy, pin, remove, open_link, close, platform,
-            get_settings, set_settings, clear_history, reset_all, ready
+            get_settings, set_settings, set_shortcut, pause_shortcut, clear_history, reset_all, ready
         ])
         .build(tauri::generate_context!())
         .expect("error while starting Satchel")

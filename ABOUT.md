@@ -119,8 +119,7 @@ The table and the size chart are in the [README](README.md#how-it-compares).
 1. **Snippets.** Saved text you call up with a short keyword, like `;addr`
 2. **Signed builds** for macOS and Windows, so no security warning on first start
 3. **More package stores:** Flathub and winget, after AUR and Homebrew
-4. **Custom shortcut** chosen in settings
-5. **Plain-text paste and quick transforms**, like pretty-printing JSON
+4. **Plain-text paste and quick transforms**, like pretty-printing JSON
 
 ## Install
 

@@ -286,8 +286,9 @@ async function saveSettings(patch) {
 
 function openSettings(on) {
   $("settings").classList.toggle("open", on);
+  if (recording) stopRecording(null);
   if (on) {
-    drawSettings();
+    drawSettings(); drawShortcut();
     $("s-clear").classList.remove("armed"); $("s-clear").textContent = "Clear history";
     $("s-reset").classList.remove("armed"); $("s-reset").textContent = "Reset everything";
   }
@@ -318,17 +319,63 @@ $("s-reset").onclick = async () => {
   if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to delete everything"; return; }
   await invoke("reset_all");
   settings = await invoke("get_settings");
-  applyTheme(); drawSettings();
+  plat.shortcut = plat.defaultShortcut;
+  applyTheme(); drawSettings(); drawShortcut();
   b.classList.remove("armed"); b.textContent = "Everything was reset";
   reload();
 };
 
 invoke("get_settings").then((s) => { settings = s; applyTheme(); drawKeys(); });
+// shortcut: shown as keycaps, recorded by pressing the new keys
+let plat = {};
+const prettyKeys = (k) => k.split("+").map((x) =>
+  x === "Cmd" || x === "Super" && mac ? "⌘" : x === "Super" ? (plat.os === "windows" ? "Win" : "Super") : x === "Alt" && mac ? "⌥" : x);
+let recording = false;
+function drawShortcut(msg, err) {
+  const b = $("s-key"), hint = $("s-shortcut");
+  hint.classList.toggle("err", !!err);
+  $("s-key-reset").style.display = plat.shortcut && plat.shortcut !== plat.defaultShortcut && !recording ? "" : "none";
+  if (!plat.shortcut) {
+    b.classList.add("off"); b.innerHTML = "<span>Set in your desktop</span>";
+    hint.textContent = "On Wayland, add a shortcut that runs the satchel command in your desktop's keyboard settings";
+    return;
+  }
+  b.classList.remove("off"); b.classList.toggle("rec", recording);
+  b.innerHTML = recording ? "Press the new keys…" : prettyKeys(plat.shortcut).map((k) => `<span class="cap">${k}</span>`).join("");
+  hint.textContent = msg || (recording ? "Hold a modifier and press a key. Esc cancels" : "Click to change the keys that open Satchel");
+}
+// KeyboardEvent → "Ctrl+Shift+V"; null while only modifiers are down
+function comboOf(ev) {
+  const c = ev.code;
+  if (/^(Shift|Control|Alt|Meta|OS)/.test(c) || !c) return null;
+  const key = c.startsWith("Key") ? c.slice(3) : c.startsWith("Digit") ? c.slice(5) : c.replace(/^Arrow/, "");
+  const mods = [ev.ctrlKey && "Ctrl", ev.altKey && "Alt", ev.shiftKey && "Shift", ev.metaKey && (mac ? "Cmd" : "Super")].filter(Boolean);
+  return { keys: [...mods, key].join("+"), mods: mods.length, fkey: /^F\d+$/.test(key) };
+}
+async function stopRecording(keys) {
+  recording = false;
+  if (!keys) { await invoke("pause_shortcut", { paused: false }); drawShortcut(); return; }
+  try { plat.shortcut = await invoke("set_shortcut", { keys }); drawShortcut(`Saved. Press ${prettyKeys(plat.shortcut).join("+")} to open Satchel`); }
+  catch (e) { drawShortcut(String(e), true); }
+  drawKeys();
+}
+$("s-key").onclick = () => {
+  if (!plat.shortcut || recording) return;
+  recording = true; invoke("pause_shortcut", { paused: true }); drawShortcut();
+};
+$("s-key-reset").onclick = () => stopRecording(plat.defaultShortcut);
+document.addEventListener("keydown", (ev) => {
+  if (!recording) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  if (ev.key === "Escape" && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey) return stopRecording(null);
+  const c = comboOf(ev);
+  if (!c) return;
+  if (!c.mods && !c.fkey) return drawShortcut("Add Ctrl, Alt, Shift or " + (mac ? "Cmd" : "Super") + " so normal typing still works", true);
+  stopRecording(c.keys);
+}, true);
+
 invoke("platform").then((p) => {
-  pasteHelper = p.paste; wayland = p.wayland; drawKeys();
-  $("s-shortcut").textContent = p.shortcut
-    ? `Open Satchel with ${p.shortcut.replace("Cmd", "⌘").replace("Super", p.os === "windows" ? "Win" : "Super")}`
-    : "Open Satchel with the shortcut you set for the satchel command";
+  plat = p; pasteHelper = p.paste; wayland = p.wayland; drawKeys(); drawShortcut();
 });
 
 listen("opened", () => { openSettings(false); search.value = ""; filter = "all"; setFilter("all"); search.focus(); reload(); });

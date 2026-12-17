@@ -50,6 +50,7 @@ No account, no cloud: your history stays on your computer in one SQLite file.
 | Linux on X11 | `Super+V` |
 | Linux on Wayland | bind `satchel` to a key in your desktop settings (see below) |
 
+To use other keys, open Settings (`Ctrl+,`, or `⌘,` on macOS), click **Shortcut** and press the new keys.
 Satchel also sits in the system tray or menu bar.
 
 ## Keys

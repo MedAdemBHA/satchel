@@ -145,3 +145,15 @@ pre.code { font: 13px/1.5 var(--mono); color: var(--text); white-space: pre; }
 .row:hover .x { display: flex; }
 .row:hover .when { display: none; }
 .row .x:hover { color: #e5534b; background: var(--hover); }
+
+/* shortcut recorder */
+.keyrec { display: inline-flex; gap: 4px; align-items: center; min-height: 30px; border: 1px solid var(--border); background: none; color: var(--text-1);
+  font: 500 13px var(--sans); padding: 3px 6px; border-radius: 8px; cursor: default; }
+.keyrec:hover { background: var(--hover); }
+.keyrec .cap { font-size: 12px; }
+.keyrec.rec { border-color: var(--accent); color: var(--text-2); padding: 3px 10px; }
+.keyrec.off { opacity: .55; pointer-events: none; }
+.link { border: none; background: none; color: var(--text-3); font: 13px var(--sans); margin-left: 8px; cursor: default; }
+.link:hover { color: var(--text-1); }
+.s-hint.err { color: #e5534b; }
+.keyrec:focus:not(:focus-visible), .link:focus:not(:focus-visible) { outline: none; }
