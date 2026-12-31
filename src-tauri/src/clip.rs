@@ -14,6 +14,8 @@ use clipboard_rs::{
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
+#[cfg(target_os = "linux")]
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Formats that password managers set so clipboard managers skip the entry
@@ -38,6 +40,39 @@ fn saved(app: &AppHandle, ok: bool) {
     if ok {
         let _ = app.emit("history-changed", ());
     }
+}
+
+/// The one clipboard context Satchel keeps for its whole life.
+///
+/// On Linux every `ClipboardContext` opens two connections to the X server and starts a
+/// thread to answer requests on them, and nothing ever closes them: the thread outlives
+/// the context. Making a new one for each copy leaked two X clients every time, until the
+/// X server ran out of clients ("Maximum number of clients reached") and refused every new
+/// connection, Satchel's own second launch included. So Satchel makes exactly one and
+/// shares it: its thread goes on serving what Satchel copied, as it did before.
+#[cfg(target_os = "linux")]
+fn shared_clipboard() -> Option<&'static Mutex<ClipboardContext>> {
+    static CLIPBOARD: OnceLock<Mutex<ClipboardContext>> = OnceLock::new();
+    static BUILDING: Mutex<()> = Mutex::new(());
+    if CLIPBOARD.get().is_none() {
+        // one thread builds it while the others wait, so only one is ever made
+        let _building = BUILDING.lock().ok()?;
+        if CLIPBOARD.get().is_none() {
+            let _ = CLIPBOARD.set(Mutex::new(ClipboardContext::new().ok()?));
+        }
+    }
+    CLIPBOARD.get()
+}
+
+/// The clipboard Satchel reads and writes through
+#[cfg(target_os = "linux")]
+fn clipboard() -> Option<MutexGuard<'static, ClipboardContext>> {
+    Some(shared_clipboard()?.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn clipboard() -> Option<ClipboardContext> {
+    ClipboardContext::new().ok()
 }
 
 pub fn start(app: AppHandle) {
@@ -145,7 +180,7 @@ pub fn capture_wayland(app: &AppHandle) {
 }
 
 pub fn capture_generic(app: &AppHandle) {
-    let Ok(ctx) = ClipboardContext::new() else { return };
+    let Some(ctx) = clipboard() else { return };
     let formats = ctx.available_formats().unwrap_or_default();
     if formats.iter().any(|f| SECRET_FORMATS.iter().any(|s| f.contains(s))) {
         return;
@@ -179,8 +214,9 @@ pub fn set_text(text: &str) -> Result<(), String> {
     if wayland() && which("wl-copy") {
         return pipe(&["wl-copy"], text.as_bytes());
     }
-    ClipboardContext::new()
-        .and_then(|c| c.set_text(text.to_string()))
+    clipboard()
+        .ok_or_else(|| "cannot reach the clipboard".to_string())?
+        .set_text(text.to_string())
         .map_err(|e| e.to_string())
 }
 
@@ -189,8 +225,9 @@ pub fn set_png(png: &[u8]) -> Result<(), String> {
         return pipe(&["wl-copy", "--type", "image/png"], png);
     }
     let img = RustImageData::from_bytes(png).map_err(|e| e.to_string())?;
-    ClipboardContext::new()
-        .and_then(|c| c.set_image(img))
+    clipboard()
+        .ok_or_else(|| "cannot reach the clipboard".to_string())?
+        .set_image(img)
         .map_err(|e| e.to_string())
 }
 
@@ -208,4 +245,52 @@ fn pipe(cmd: &[&str], data: &[u8]) -> Result<(), String> {
         let _ = child.wait();
     });
     Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    /// Unix sockets the process has open: every clipboard context of its own keeps two
+    fn sockets() -> usize {
+        std::fs::read_dir("/proc/self/fd")
+            .map(|fds| {
+                fds.filter_map(Result::ok)
+                    .filter(|fd| fd.path().read_link().map(|l| l.to_string_lossy().starts_with("socket:")).unwrap_or(false))
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
+    /// Needs an X server to talk to, so it does nothing where there is none
+    #[test]
+    fn keeps_one_clipboard_context() {
+        let Some(first) = shared_clipboard() else { return };
+        let before = sockets();
+        for _ in 0..20 {
+            assert!(std::ptr::eq(first, shared_clipboard().unwrap()));
+            drop(clipboard().unwrap());
+        }
+        assert_eq!(sockets(), before);
+    }
+
+    /// Changes the clipboard, so run it on purpose: `cargo test -- --ignored`
+    #[test]
+    #[ignore]
+    fn copies_back_through_the_shared_context() {
+        let Some(first) = shared_clipboard() else { return };
+        let before = sockets();
+        for i in 0..3 {
+            let text = format!("satchel test {i}");
+            clipboard().unwrap().set_text(text.clone()).unwrap();
+            assert_eq!(clipboard().unwrap().get_text().unwrap(), text);
+        }
+        // an image goes out the same way, as PNG
+        let icon = include_bytes!("../icons/32x32.png");
+        clipboard().unwrap().set_image(RustImageData::from_bytes(icon).unwrap()).unwrap();
+        assert!(clipboard().unwrap().has(ContentFormat::Image));
+        assert!(clipboard().unwrap().get_image().is_ok());
+        assert!(std::ptr::eq(first, shared_clipboard().unwrap()));
+        assert_eq!(sockets(), before);
+    }
 }
